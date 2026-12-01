@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Zet eigenaar en rechten goed. Wordt aangeroepen door install.sh en update.sh.
+# Zet eigenaar en rechten goed. Wordt aangeroepen door install.sh, update.sh en restore.sh.
 #
-# - Code is van root en voor de app alleen-lezen (groep padelteam).
+# - Code is van root en voor de app alleen-lezen (groep $APP_USER).
 # - Alleen storage/ en bootstrap/cache/ zijn schrijfbaar voor de app.
 # - Apache (www-data) mag alleen door de app-map heen en public/ lezen;
 #   .env, database en foto's zijn voor Apache onbereikbaar.
+# Raakt niets buiten $APP_DIR aan.
 set -euo pipefail
-
-APP_DIR="${APP_DIR:-/var/www/padelteam}"
-APP_USER="${APP_USER:-padelteam}"
+. "$(dirname "$0")/config.sh"
 
 chown -R root:"$APP_USER" "$APP_DIR"
 find "$APP_DIR" -path "$APP_DIR/.git" -prune -o -type d -exec chmod 750 {} +

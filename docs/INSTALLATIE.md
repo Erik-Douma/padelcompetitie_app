@@ -2,7 +2,7 @@
 
 **Padelteam De Vliegende Bal** – webapp voor planning, beschikbaarheid, selectie, rijden en hapjes.
 
-Deze handleiding gaat uit van een Debian 13-server ("trixie") met Apache2, een eigen domeinnaam en toegang als root (`sudo`). Overal waar `<...>` staat vul je je eigen gegevens in.
+Deze handleiding is afgestemd op de VPS waar ook de andere sites (o.a. huttentocht, streepjeslijst, verduurzaming) draaien: Debian 13 ("trixie") met Apache2, toegang als root (`sudo`). De app komt in `/var/www/padelcompetitie` en is bereikbaar via **https://padelcompetitie.erikdouma.nl**. Overal waar `<...>` staat vul je je eigen gegevens in.
 
 ---
 
@@ -11,17 +11,32 @@ Deze handleiding gaat uit van een Debian 13-server ("trixie") met Apache2, een e
 | Onderdeel | Keuze |
 | --- | --- |
 | Taal/framework | PHP 8.4 (standaard in Debian 13) met Laravel 13 |
-| Webserver | Apache2 met PHP-FPM (eigen pool, eigen systeemgebruiker `padelteam`) |
+| Webserver | Apache2 met PHP-FPM (eigen pool `padelcompetitie`, eigen systeemgebruiker `padelcompetitie`) |
+| Bereikbaarheid | Backend-vhost op poort **8007**, alleen via 127.0.0.1. Een proxy-vhost `zz-padelcompetitie-erikdouma-nl-proxy` op 80/443 doet https (Let's Encrypt) en stuurt door naar 8007 |
 | Database | SQLite-bestand in `storage/database/padel.sqlite` |
 | E-mail | SMTP |
 | Pushmeldingen | Standaard Web Push met VAPID (`minishlink/web-push`) |
 | Herinneringen | Cron → `php artisan schedule:run` (elke minuut) |
 | Frontend | Blade-sjablonen, één CSS- en één JS-bestand in `public/`. Er is **geen** buildstap en geen Node.js nodig. |
 
+Verkeer:
+
+```
+browser ──https──▶ Apache :443  zz-padelcompetitie-erikdouma-nl-proxy-le-ssl.conf  (certbot)
+                         │  ProxyPass, Host + X-Forwarded-For/-Proto
+                         ▼
+                  Apache 127.0.0.1:8007  padelcompetitie.conf  (ServerName padelcompetitie.local)
+                         │  alleen index.php, via eigen socket
+                         ▼
+                  PHP-FPM-pool padelcompetitie  ──▶  /var/www/padelcompetitie
+```
+
+De backend-vhost heeft bewust een interne ServerName, zodat `certbot --apache` nooit die vhost kiest. Hij weigert alles wat niet van 127.0.0.1/::1 komt, ook als poort 8007 van buitenaf open zou staan. Via `SetEnv HTTPS on` en `mod_remoteip` ziet de app dat de bezoeker https gebruikt, en kent hij het echte IP-adres (nodig voor de bescherming tegen te veel inlogpogingen).
+
 Mappen:
 
 ```
-/var/www/padelteam/
+/var/www/padelcompetitie/
 ├── public/            ← het ENIGE wat Apache aanbiedt (CSS, JS, iconen, index.php, sw.js)
 ├── app/, config/, resources/, routes/, vendor/  ← code (alleen-lezen voor de app)
 ├── storage/
@@ -34,18 +49,27 @@ Mappen:
 
 Rechten (gezet door `deploy/permissions.sh`):
 
-- Code is van `root`, groep `padelteam`, alleen-lezen voor de app.
+- Code is van `root`, groep `padelcompetitie`, alleen-lezen voor de app.
 - Alleen `storage/` en `bootstrap/cache/` zijn schrijfbaar voor de app.
 - Apache (`www-data`) mag alleen de map `public/` lezen (via ACL). `.env`, database en foto's zijn voor Apache onbereikbaar.
+
+Wat het installatiescript bewust **niet** doet, omdat er meer sites op de server draaien:
+
+- `ports.conf` bewerken. Staat `Listen 8007` daar al, dan blijft alles zoals het is. Anders komt er een eigen `conf-available/padelcompetitie-listen.conf` met `Listen 127.0.0.1:8007`.
+- Andere sites, modules of PHP-FPM-pools uitzetten of wijzigen. De standaardsite blijft staan.
+- Bestaande pakketten upgraden (`apt-get install --no-upgrade`, alleen wat ontbreekt).
+- Apache herstarten als herladen volstaat. Herstarten gebeurt alleen als er een module of `Listen` bij moet, en altijd pas na een geslaagde `apache2ctl configtest`. Faalt de test, dan zet het script de vorige toestand terug.
+- De standaard-`php` gebruiken: alle commando's en de cron roepen expliciet `/usr/bin/php8.4` aan.
 
 ---
 
 ## 2. Vooraf regelen
 
-1. **Domeinnaam**: maak een DNS-record (A en/of AAAA) aan, bijvoorbeeld `padel.<jouwdomein.nl>`, dat naar de server wijst.
-2. **Poorten**: 80 en 443 open in de firewall (80 is nodig voor het aanvragen en vernieuwen van het certificaat).
-3. **SMTP-account**: hostnaam, poort, gebruikersnaam, wachtwoord en afzenderadres van je mailprovider (bijv. het mailpakket van je domein). Zorg dat SPF/DKIM voor het afzenderdomein in orde zijn, anders belandt mail in de spam.
-4. **Git**: de code staat in een Git-repository die de server kan clonen.
+1. **DNS**: `padelcompetitie.erikdouma.nl. IN A 54.38.158.92` is aangemaakt. Controleer op de server: `getent hosts padelcompetitie.erikdouma.nl` moet `54.38.158.92` geven. Staat er bij OVH nog een redirect-TXT-record voor deze naam, verwijder dat dan.
+2. **Poorten**: 80 en 443 zijn al open voor de andere sites. Poort 8007 hoeft **niet** open in de firewall.
+3. **Poort 8007 vrij**: `sudo apache2ctl -S | grep 8007` mag niets tonen (het script controleert dit ook).
+4. **SMTP-account**: hostnaam, poort, gebruikersnaam, wachtwoord en afzenderadres van je mailprovider. Zorg dat SPF/DKIM voor het afzenderdomein in orde zijn, anders belandt mail in de spam.
+5. **Git**: de server moet de repository kunnen clonen. Is hij privé, gebruik dan een deploy key of token.
 
 Controleer de PHP-versie die Debian levert:
 
@@ -58,29 +82,37 @@ apt-cache policy php8.4-fpm   # verwacht 8.4.x (minimaal 8.4.1)
 ## 3. Installatie
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-sudo git clone <URL-van-de-repository> /var/www/padelteam
-cd /var/www/padelteam
-sudo deploy/install.sh padel.<jouwdomein.nl> <beheerder@jouwdomein.nl>
+sudo git clone https://github.com/Erik-Douma/padelcompetitie_app.git /var/www/padelcompetitie
+cd /var/www/padelcompetitie
+sudo bash deploy/install.sh <beheerder@jouwdomein.nl>
+# optioneel: sudo bash deploy/install.sh <e-mail> <domein> <poort>   (standaard padelcompetitie.erikdouma.nl en 8007)
 ```
 
 Het script (veilig om opnieuw te draaien):
 
-1. installeert Apache2, PHP 8.4-FPM met de extensies `sqlite3 mbstring xml curl gd gmp intl bcmath zip`, Composer, `sqlite3`, `acl` en `certbot`;
-2. maakt de systeemgebruiker `padelteam` (zonder login);
-3. installeert de PHP-pakketten zonder ontwikkelpakketten (`composer install --no-dev`);
-4. maakt `.env` aan uit `.env.example`, genereert `APP_KEY` en een VAPID-sleutelpaar (een bestaande `.env` blijft ongemoeid);
-5. maakt de database, zet de huidige competitie klaar (*AA Drink winter Padel 2026/2027*, team *DE VLIEGENDE BAL 3*, MijnKNLTB competitie-ID en team-ID 802) en bouwt de productiecaches;
-6. installeert de PHP-FPM-pool (`/etc/php/8.4/fpm/pool.d/padelteam.conf`);
-7. zet de Apache-site op poort 80 aan, vraagt een Let's Encrypt-certificaat aan en zet daarna de https-site aan;
-8. installeert de geplande taken (`/etc/cron.d/padelteam`) en de back-upmap.
+1. controleert of PHP 8.4 beschikbaar is en of poort 8007 niet al door een andere site wordt gebruikt;
+2. installeert alleen wat ontbreekt: PHP 8.4-FPM met de extensies `sqlite3 mbstring xml curl gd gmp intl bcmath zip`, Composer, `sqlite3`, `acl`, `curl` en `cron`;
+3. maakt de systeemgebruiker `padelcompetitie` (zonder login);
+4. installeert de PHP-pakketten zonder ontwikkelpakketten (`composer install --no-dev`, met PHP 8.4);
+5. maakt `.env` aan uit `.env.example` met `APP_URL=https://padelcompetitie.erikdouma.nl`, genereert `APP_KEY` en een VAPID-sleutelpaar (een bestaande `.env` blijft ongemoeid);
+6. maakt de database, zet de huidige competitie klaar (*AA Drink winter Padel 2026/2027*, team *DE VLIEGENDE BAL 3*, MijnKNLTB competitie-ID en team-ID 802) en bouwt de productiecaches;
+7. installeert de PHP-FPM-pool (`/etc/php/8.4/fpm/pool.d/padelcompetitie.conf`) en herlaadt PHP-FPM;
+8. installeert de backend-vhost `/etc/apache2/sites-available/padelcompetitie.conf` op `*:8007`, test de configuratie en herlaadt Apache. Daarna controleert het met `curl` of de backend antwoordt;
+9. installeert de geplande taken (`/etc/cron.d/padelcompetitie`) en de back-upmap;
+10. roept `deploy/proxy-https.sh` aan, hetzelfde generieke script als voor de andere sites. Dat maakt de proxy-vhost `zz-padelcompetitie-erikdouma-nl-proxy.conf` op :80, controleert de DNS en vraagt met `certbot --apache --redirect` het certificaat aan.
 
-Wil je zelf voor een certificaat zorgen (of draait de server achter een andere proxy), start dan met `SKIP_CERTBOT=1 sudo -E deploy/install.sh ...` en pas de paden in `/etc/apache2/sites-available/padelteam-ssl.conf` aan.
+Lukt stap 10 niet (bijv. omdat de DNS nog niet is doorgekomen), dan werkt de rest gewoon. Draai later alleen nog:
+
+```bash
+sudo EMAIL=<beheerder@jouwdomein.nl> bash /var/www/padelcompetitie/deploy/proxy-https.sh padelcompetitie.erikdouma.nl 8007
+```
+
+Met `SKIP_PROXY=1` slaat `install.sh` stap 10 helemaal over.
 
 ### 3.1 E-mail (SMTP) instellen
 
 ```bash
-sudo nano /var/www/padelteam/.env
+sudo nano /var/www/padelcompetitie/.env
 ```
 
 ```dotenv
@@ -97,8 +129,8 @@ MAIL_FROM_NAME="Padelteam De Vliegende Bal"
 Na **elke** wijziging in `.env`:
 
 ```bash
-cd /var/www/padelteam
-sudo runuser -u padelteam -- php artisan optimize
+cd /var/www/padelcompetitie
+sudo runuser -u padelcompetitie -- /usr/bin/php8.4 artisan optimize
 sudo systemctl reload php8.4-fpm
 ```
 
@@ -107,7 +139,7 @@ sudo systemctl reload php8.4-fpm
 Het installatiescript heeft al een sleutelpaar in `.env` gezet (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). Controleer nog `VAPID_SUBJECT` (een `mailto:`-adres waarop pushdiensten je kunnen bereiken).
 
 - De **private key is geheim**; hij staat alleen in `.env`.
-- **Vervang de sleutels niet** zonder reden: alle leden moeten daarna push opnieuw inschakelen. Handmatig een nieuw paar maken: `sudo php artisan padel:vapid`.
+- **Vervang de sleutels niet** zonder reden: alle leden moeten daarna push opnieuw inschakelen. Handmatig een nieuw paar maken: `sudo /usr/bin/php8.4 artisan padel:vapid`.
 - Push werkt alleen via **https** (op `localhost` na).
 
 ### 3.3 Eerste aanvoerder
@@ -115,8 +147,8 @@ Het installatiescript heeft al een sleutelpaar in `.env` gezet (`VAPID_PUBLIC_KE
 Er bestaat geen standaardaccount of -wachtwoord. Maak de eerste aanvoerder zo aan:
 
 ```bash
-cd /var/www/padelteam
-sudo runuser -u padelteam -- php artisan padel:create-captain
+cd /var/www/padelcompetitie
+sudo runuser -u padelcompetitie -- /usr/bin/php8.4 artisan padel:create-captain
 ```
 
 Je vult naam, e-mailadres en (twee keer, onzichtbaar) een wachtwoord van minimaal 10 tekens in. Liever geen wachtwoord in de terminal? Gebruik `--link`: het script toont dan een eenmalige link (72 uur geldig) en mailt die ook.
@@ -126,11 +158,14 @@ Het commando weigert als er al een actieve aanvoerder is. Overdragen gaat daarna
 ### 3.4 Controle na installatie
 
 ```bash
-curl -I https://padel.<jouwdomein.nl>/inloggen          # 200, met Strict-Transport-Security
-curl -I https://padel.<jouwdomein.nl>/.env              # 403 of 404, nooit de inhoud
-curl -I https://padel.<jouwdomein.nl>/manifest.webmanifest   # 200
-sudo runuser -u padelteam -- php /var/www/padelteam/artisan schedule:list
-sudo runuser -u padelteam -- php /var/www/padelteam/artisan padel:notify   # handmatige run
+curl -I https://padelcompetitie.erikdouma.nl/inloggen               # 200, met Strict-Transport-Security
+curl -I https://padelcompetitie.erikdouma.nl/.env                   # 403 of 404, nooit de inhoud
+curl -I https://padelcompetitie.erikdouma.nl/manifest.webmanifest   # 200
+curl -sI -H 'Host: padelcompetitie.erikdouma.nl' http://127.0.0.1:8007/inloggen   # backend direct: 200
+curl -m 5 -I http://54.38.158.92:8007/inloggen                      # van buitenaf: geweigerd (403 of geen verbinding)
+sudo apache2ctl -S | grep -E '8007|padelcompetitie'
+sudo runuser -u padelcompetitie -- /usr/bin/php8.4 /var/www/padelcompetitie/artisan schedule:list
+sudo runuser -u padelcompetitie -- /usr/bin/php8.4 /var/www/padelcompetitie/artisan padel:notify   # handmatige run
 ```
 
 Log in, ga naar **Mijn profiel** en tik op **Pushmeldingen inschakelen** en daarna **Testmelding sturen**.
@@ -185,8 +220,8 @@ Bij **Mijn profiel** kiest ieder lid *Alleen e-mail*, *Alleen pushmeldingen* of 
 - **App-iconen**: na het plaatsen van het logo opnieuw genereren:
 
   ```bash
-  cd /var/www/padelteam
-  sudo php artisan padel:icons
+  cd /var/www/padelcompetitie
+  sudo /usr/bin/php8.4 artisan padel:icons
   sudo deploy/permissions.sh
   ```
 
@@ -198,15 +233,15 @@ Bij **Mijn profiel** kiest ieder lid *Alleen e-mail*, *Alleen pushmeldingen* of 
 
 **Wat wordt bewaard**: de SQLite-database (via `sqlite3 .backup`, veilig terwijl de app draait), de profielfoto's en `.env`.
 
-- Automatisch: elke nacht om 03:30 (`/etc/cron.d/padelteam`), 30 dagen bewaard in `/var/backups/padelteam/` (alleen leesbaar voor root). Log: `/var/log/padelteam-backup.log`.
-- Handmatig: `sudo /var/www/padelteam/deploy/backup.sh`
+- Automatisch: elke nacht om 03:30 (`/etc/cron.d/padelcompetitie`), 30 dagen bewaard in `/var/backups/padelcompetitie/` (alleen leesbaar voor root). Log: `/var/log/padelcompetitie-backup.log`.
+- Handmatig: `sudo /var/www/padelcompetitie/deploy/backup.sh`
 - **Kopieer de back-ups ook naar een andere plek** (bijv. versleuteld met `restic`, `borg` of `gpg`). Let op: het archief bevat `.env` met de geheime sleutels.
 
 Herstellen:
 
 ```bash
-ls /var/backups/padelteam/
-sudo /var/www/padelteam/deploy/restore.sh /var/backups/padelteam/padelteam-<datum>.tar.gz
+ls /var/backups/padelcompetitie/
+sudo /var/www/padelcompetitie/deploy/restore.sh /var/backups/padelcompetitie/padelcompetitie-<datum>.tar.gz
 ```
 
 Het script zet de app in onderhoudsmodus, bewaart de huidige database als `padel.sqlite.voor-herstel-<tijd>`, zet database en foto's terug en draait migraties. Op een **nieuwe server**: eerst gewoon installeren (hoofdstuk 3), daarna herstellen met `--met-env` zodat ook de oorspronkelijke sleutels (inclusief VAPID) terugkomen.
@@ -220,10 +255,10 @@ Test het herstel af en toe op een testserver.
 **App bijwerken** (maakt eerst een back-up, zet de site kort in onderhoud):
 
 ```bash
-sudo /var/www/padelteam/deploy/update.sh
+sudo /var/www/padelcompetitie/deploy/update.sh
 ```
 
-**Systeem**: houd Debian bij met `sudo apt update && sudo apt upgrade` (of `unattended-upgrades`). Na een PHP-update: `sudo systemctl restart php8.4-fpm`.
+**Systeem**: houd Debian bij met `sudo apt update && sudo apt upgrade` (of `unattended-upgrades`). Na een PHP-update herstart Debian PHP-FPM zelf; dat geldt voor alle PHP-sites op de server.
 
 **Laravel en pakketten**: werk afhankelijkheden bij op een ontwikkelmachine (`composer update`), draai de tests (`php artisan test`), commit `composer.lock` en voer daarna `update.sh` uit op de server. Houd de [Laravel-ondersteuningstermijnen](https://laravel.com/docs/releases) in de gaten.
 
@@ -295,12 +330,12 @@ De serverkant (VAPID-ondertekening, versleuteling, opruimen van verlopen abonnem
 
 | Symptoom | Oorzaak / oplossing |
 | --- | --- |
-| Lege pagina of 500-fout | `sudo tail -n 50 /var/www/padelteam/storage/logs/laravel-*.log` en `/var/log/apache2/padelteam-error.log` |
+| Lege pagina of 500-fout | `sudo tail -n 50 /var/www/padelcompetitie/storage/logs/laravel-*.log` en `/var/log/apache2/padelcompetitie-error.log` |
 | `attempt to write a readonly database` | Rechten op `storage/database/`: `sudo deploy/permissions.sh` |
-| 403 op CSS/JS/iconen | ACL ontbreekt: `sudo deploy/permissions.sh`, controleer `getfacl /var/www/padelteam/public` |
-| Wijziging in `.env` werkt niet | `runuser -u padelteam -- php artisan optimize` en `systemctl reload php8.4-fpm` |
+| 403 op CSS/JS/iconen | ACL ontbreekt: `sudo deploy/permissions.sh`, controleer `getfacl /var/www/padelcompetitie/public` |
+| Wijziging in `.env` werkt niet | `runuser -u padelcompetitie -- /usr/bin/php8.4 artisan optimize` en `systemctl reload php8.4-fpm` |
 | Mails komen niet aan | **Beheer → Meldingen** toont de foutmelding. Controleer SMTP-gegevens, poort/scheme en SPF/DKIM. |
-| Geen herinneringen | `cat /etc/cron.d/padelteam`, `php artisan schedule:list`, en `php artisan padel:notify` handmatig draaien |
+| Geen herinneringen | `cat /etc/cron.d/padelcompetitie`, `php artisan schedule:list`, en `php artisan padel:notify` handmatig draaien |
 | Push "op de server nog niet ingesteld" | `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` ontbreken in `.env` |
 | Push werkt niet op iPhone | App niet vanaf het beginscherm geopend, iOS ouder dan 16.4, of meldingen uitgezet in Instellingen |
 | Te veel inlogpogingen | Na 5 foute pogingen per minuut volgt een korte blokkade; even wachten |
