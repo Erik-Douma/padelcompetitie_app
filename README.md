@@ -3,7 +3,7 @@
 Mobiele webapp (PWA) voor het padelteam van tennis- en padelvereniging De Vliegende Bal: wanneer en waar spelen we, wie is beschikbaar, welke vier spelers zijn geselecteerd, wie rijdt, wie regelt de hapjes en waar verzamelen we.
 
 - **Installatie en beheer**: zie [docs/INSTALLATIE.md](docs/INSTALLATIE.md).
-- **Techniek**: PHP 8.4, Laravel 13, Blade, SQLite, SMTP, Web Push (VAPID), cron. Geen Node.js of buildstap nodig.
+- **Techniek**: PHP 8.4+ (getest op 8.4 en 8.5), Laravel 13, Blade, SQLite, SMTP, Web Push (VAPID), cron. Geen Node.js of buildstap nodig.
 
 ## Structuur
 

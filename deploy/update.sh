@@ -24,6 +24,9 @@ echo "==> Database en caches"
 artisan migrate --force
 artisan optimize:clear >/dev/null
 artisan optimize
-reload_fpm
+
+echo "==> PHP-FPM-pool en cron (PHP $PHP_VER)"
+install_fpm_pool
+install_cron
 
 echo "Bijgewerkt naar: $(git log -1 --format='%h %s')"

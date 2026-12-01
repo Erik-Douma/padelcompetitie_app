@@ -35,8 +35,14 @@ APACHE_RESTART=0
 info "Controles vooraf"
 # --------------------------------------------------------------------------- #
 command -v apache2ctl >/dev/null || die "Apache2 niet gevonden."
-apt-cache policy "php$PHP_VER-fpm" | grep -q 'Candidate: [0-9]' \
-    || die "php$PHP_VER-fpm is niet beschikbaar op deze Debian-versie ($(cat /etc/debian_version)). Laravel 13 vereist PHP 8.3+; Debian 13 levert 8.4."
+if ! dpkg --compare-versions "$PHP_VER" ge "$PHP_MIN" 2>/dev/null; then
+    die "Geen PHP $PHP_MIN of nieuwer gevonden (gevonden: $PHP_VER, Debian $(cat /etc/debian_version)). Kies er een met bijv. PHP_VER=8.5."
+fi
+if [ ! -x "/usr/sbin/php-fpm$PHP_VER" ] && ! apt-cache policy "php$PHP_VER-fpm" | grep -q 'Candidate: [0-9]'; then
+    die "php$PHP_VER-fpm is niet geinstalleerd en ook niet beschikbaar via apt."
+fi
+info "PHP-versie: $PHP_VER ($PHP_BIN)"
+dpkg --compare-versions "$PHP_VER" le 8.5 || warn "PHP $PHP_VER is nieuwer dan de geteste versies (8.4 en 8.5)."
 
 # Poort al in gebruik door een andere site?
 other="$(grep -lE "^[[:space:]]*<VirtualHost[^>]*:${PORT}>" /etc/apache2/sites-enabled/*.conf 2>/dev/null \
@@ -93,19 +99,9 @@ artisan db:seed --force
 artisan optimize
 
 # --------------------------------------------------------------------------- #
-info "PHP-FPM-pool $SITE (eigen socket, andere pools blijven draaien)"
+info "PHP-FPM-pool $SITE voor PHP $PHP_VER (eigen socket, andere pools blijven draaien)"
 # --------------------------------------------------------------------------- #
-POOL="/etc/php/$PHP_VER/fpm/pool.d/$SITE.conf"
-if ! cmp -s deploy/php-fpm/padelcompetitie.conf "$POOL"; then
-    [ -f "$POOL" ] && cp -p "$POOL" "$POOL.vorige"
-    install -m 0644 deploy/php-fpm/padelcompetitie.conf "$POOL"
-    if ! "/usr/sbin/php-fpm$PHP_VER" -t; then
-        if [ -f "$POOL.vorige" ]; then mv "$POOL.vorige" "$POOL"; else rm -f "$POOL"; fi
-        die "PHP-FPM-configuratie ongeldig; pool teruggezet."
-    fi
-fi
-systemctl enable --now "php$PHP_VER-fpm" >/dev/null
-systemctl reload "php$PHP_VER-fpm"
+install_fpm_pool || die "PHP-FPM-pool kon niet worden geïnstalleerd."
 
 # --------------------------------------------------------------------------- #
 info "Apache: backend-vhost op poort $PORT"
@@ -152,7 +148,7 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" "http://127.0.
 # --------------------------------------------------------------------------- #
 info "Geplande taken en back-upmap"
 # --------------------------------------------------------------------------- #
-install -m 0644 deploy/cron/padelcompetitie "/etc/cron.d/$SITE"
+install_cron
 install -d -m 0700 "$BACKUP_DIR"
 
 # --------------------------------------------------------------------------- #
@@ -166,10 +162,10 @@ fi
 
 cat <<EOF
 
-Klaar. Nog te doen:
-  1. SMTP invullen:          nano $APP_DIR/.env   (regels MAIL_...)
-     en daarna laden:        sudo runuser -u $APP_USER -- $PHP_BIN $APP_DIR/artisan optimize && sudo systemctl reload php$PHP_VER-fpm
-  2. Eerste aanvoerder:      sudo runuser -u $APP_USER -- $PHP_BIN $APP_DIR/artisan padel:create-captain
+Klaar (PHP $PHP_VER). Nog te doen:
+  1. SMTP invullen:          sudo nano $APP_DIR/.env   (regels MAIL_...)
+     en daarna laden:        sudo $APP_DIR/deploy/env-herladen.sh
+  2. Eerste aanvoerder:      sudo $APP_DIR/deploy/artisan.sh padel:create-captain
   3. Openen:                 https://$DOMAIN
 EOF
 [ "${NEW_ENV:-0}" = "1" ] && echo "  (.env is nieuw aangemaakt vanuit .env.example)"

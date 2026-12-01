@@ -1,11 +1,12 @@
 # Geplande taken voor Padelteam De Vliegende Bal.
-# Plaats als /etc/cron.d/padelcompetitie (eigenaar root, rechten 0644).
+# Wordt door deploy/install.sh geïnstalleerd als /etc/cron.d/padelcompetitie
+# (eigenaar root, rechten 0644). install.sh vervangt /usr/bin/php8.4 door de
+# PHP-versie van de server (bijv. /usr/bin/php8.5).
 #
 # Elke minuut kijkt Laravel's scheduler wat er moet gebeuren:
 #  - padel:notify  (elke minuut) herinneringen inplannen + meldingen versturen
 #  - padel:prune   (dagelijks 04:15) oude links en meldingen opruimen
 # Er is geen aparte achtergronddienst (queue worker) nodig.
-# PHP wordt expliciet als php8.4 aangeroepen (andere apps kunnen een andere 'php' hebben).
 
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
