@@ -1,0 +1,15 @@
+# Geplande taken voor Padelteam De Vliegende Bal.
+# Plaats als /etc/cron.d/padelteam (eigenaar root, rechten 0644).
+#
+# Elke minuut kijkt Laravel's scheduler wat er moet gebeuren:
+#  - padel:notify  (elke minuut) herinneringen inplannen + meldingen versturen
+#  - padel:prune   (dagelijks 04:15) oude links en meldingen opruimen
+# Er is geen aparte achtergronddienst (queue worker) nodig.
+
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+* * * * * padelteam cd /var/www/padelteam && php artisan schedule:run >> /dev/null 2>&1
+
+# Dagelijkse back-up om 03:30 (zie deploy/backup.sh).
+30 3 * * * root /var/www/padelteam/deploy/backup.sh >> /var/log/padelteam-backup.log 2>&1
