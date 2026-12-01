@@ -6,7 +6,7 @@ set -euo pipefail
 . "$(dirname "$0")/config.sh"
 require_root
 cd "$APP_DIR"
-deploy/permissions.sh
+bash deploy/permissions.sh
 artisan optimize
 reload_fpm
 echo "Configuratie opnieuw geladen (PHP $PHP_VER)."

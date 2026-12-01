@@ -7,7 +7,7 @@ require_root
 cd "$APP_DIR"
 
 echo "==> Back-up vooraf"
-deploy/backup.sh
+bash deploy/backup.sh
 
 echo "==> Onderhoudsmodus"
 artisan down --retry=30 || true
@@ -18,7 +18,7 @@ git pull --ff-only
 
 echo "==> Afhankelijkheden"
 composer_install
-deploy/permissions.sh
+bash deploy/permissions.sh
 
 echo "==> Database en caches"
 artisan migrate --force

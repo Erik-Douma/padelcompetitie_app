@@ -35,7 +35,7 @@ if [ "$WITH_ENV" = "--met-env" ]; then
     cp "$TMP/env" "$APP_DIR/.env"
 fi
 
-deploy/permissions.sh
+bash deploy/permissions.sh
 artisan migrate --force
 artisan optimize
 reload_fpm

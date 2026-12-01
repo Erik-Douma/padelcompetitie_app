@@ -13,7 +13,7 @@ cd "$APP_DIR"
 if [ "${1:-}" = "--root" ]; then
     shift
     "$PHP_BIN" artisan "$@"
-    deploy/permissions.sh
+    bash deploy/permissions.sh
 else
     artisan "$@"
 fi

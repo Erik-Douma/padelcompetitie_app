@@ -89,7 +89,7 @@ if ! grep -q '^VAPID_PUBLIC_KEY=.\+' .env; then
     sed -i "s#^VAPID_PUBLIC_KEY=.*#$(echo "$KEYS" | grep '^VAPID_PUBLIC_KEY=')#" .env
     sed -i "s#^VAPID_PRIVATE_KEY=.*#$(echo "$KEYS" | grep '^VAPID_PRIVATE_KEY=')#" .env
 fi
-deploy/permissions.sh
+bash deploy/permissions.sh
 
 # --------------------------------------------------------------------------- #
 info "Database en caches"
