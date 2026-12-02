@@ -19,7 +19,14 @@
                     </span>
                     <span class="people__aside">
                         @if ($m->isCaptain())<x-badge tone="accent">Aanvoerder</x-badge>@endif
-                        @if (! $m->hasPassword())<x-badge tone="warn">Uitnodiging open</x-badge>@endif
+                        @if (! $m->hasPassword())
+                            <x-badge tone="warn">Uitnodiging open</x-badge>
+                            <form method="post" action="{{ route('admin.members.invite.revoke', $m) }}">
+                                @csrf @method('delete')
+                                <button class="btn btn--small btn--ghost" type="submit"
+                                        data-confirm="Uitnodiging voor {{ $m->name }} ({{ $m->email }}) intrekken? Het lid wordt verwijderd en de link in de mail werkt niet meer.">Intrekken</button>
+                            </form>
+                        @endif
                     </span>
                 </li>
             @endforeach
@@ -37,10 +44,18 @@
                             <span class="people__name">{{ $m->name }}</span>
                             <span class="people__meta">Gedeactiveerd {{ $m->deactivated_at?->translatedFormat('j F Y') }}</span>
                         </span>
-                        <form method="post" action="{{ route('admin.members.reactivate', $m) }}">
-                            @csrf
-                            <button class="btn btn--small" type="submit">Weer actief maken</button>
-                        </form>
+                        @if ($m->hasPassword())
+                            <form method="post" action="{{ route('admin.members.reactivate', $m) }}">
+                                @csrf
+                                <button class="btn btn--small" type="submit">Weer actief maken</button>
+                            </form>
+                        @else
+                            <form method="post" action="{{ route('admin.members.invite.revoke', $m) }}">
+                                @csrf @method('delete')
+                                <button class="btn btn--small btn--ghost" type="submit"
+                                        data-confirm="{{ $m->name }} definitief verwijderen? Dit lid heeft zijn uitnodiging nooit geaccepteerd.">Verwijderen</button>
+                            </form>
+                        @endif
                     </li>
                 @endforeach
             </ul>

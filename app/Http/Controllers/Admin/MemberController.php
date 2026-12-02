@@ -73,6 +73,14 @@ class MemberController extends Controller
         return back()->with('status', "Nieuwe uitnodiging verstuurd naar {$user->email}. Eerdere links werken niet meer.");
     }
 
+    public function revokeInvite(Request $request, User $user)
+    {
+        $this->members->revokeInvite($request->user(), $user);
+
+        return redirect()->route('admin.members.index')
+            ->with('status', "De uitnodiging voor {$user->name} is ingetrokken. De link in de mail werkt niet meer.");
+    }
+
     public function deactivate(Request $request, User $user)
     {
         $this->members->deactivate($request->user(), $user);

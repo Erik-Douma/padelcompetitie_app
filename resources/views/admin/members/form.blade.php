@@ -37,9 +37,13 @@
                     @csrf
                     <button class="btn" type="submit">Uitnodiging opnieuw sturen</button>
                 </form>
+                <form method="post" action="{{ route('admin.members.invite.revoke', $member) }}">
+                    @csrf @method('delete')
+                    <button class="btn btn--danger" type="submit" data-confirm="Uitnodiging voor {{ $member->name }} intrekken? Het lid wordt verwijderd en de link in de mail werkt niet meer.">Uitnodiging intrekken</button>
+                </form>
             @endunless
 
-            @if ($member->id !== auth()->id())
+            @if ($member->id !== auth()->id() && $member->hasPassword())
                 <form method="post" action="{{ route('admin.members.deactivate', $member) }}">
                     @csrf
                     <button class="btn btn--danger" type="submit" data-confirm="{{ $member->name }} deactiveren? Komende selecties en taken vervallen; eerdere wedstrijdgegevens blijven bewaard.">Lid deactiveren (vertrekt)</button>

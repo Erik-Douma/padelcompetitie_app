@@ -71,6 +71,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/leden/{user}', [AdminMemberController::class, 'edit'])->name('members.edit');
         Route::put('/leden/{user}', [AdminMemberController::class, 'update'])->name('members.update');
         Route::post('/leden/{user}/uitnodiging', [AdminMemberController::class, 'resendInvite'])->name('members.invite');
+        Route::delete('/leden/{user}/uitnodiging', [AdminMemberController::class, 'revokeInvite'])->name('members.invite.revoke');
         Route::post('/leden/{user}/deactiveren', [AdminMemberController::class, 'deactivate'])->name('members.deactivate');
         Route::post('/leden/{user}/activeren', [AdminMemberController::class, 'reactivate'])->name('members.reactivate');
         Route::post('/leden/{user}/aanvoerder', [AdminMemberController::class, 'transferCaptaincy'])->name('members.captain');

@@ -179,7 +179,7 @@ Log in, ga naar **Mijn profiel** en tik op **Pushmeldingen inschakelen** en daar
 
 ## 4. Eerste gebruik
 
-1. **Beheer → Teamleden → + Lid uitnodigen**: vul naam, e-mail en telefoon in. Het lid krijgt een mail met een eenmalige link (72 uur geldig) en stelt zelf een wachtwoord in. Verlopen? Kies *Uitnodiging opnieuw sturen*.
+1. **Beheer → Teamleden → + Lid uitnodigen**: vul naam, e-mail en telefoon in. Het lid krijgt een mail met een eenmalige link (72 uur geldig) en stelt zelf een wachtwoord in. Verlopen? Kies *Uitnodiging opnieuw sturen*. Verkeerd adres of uitnodiging niet meer nodig? Kies *Intrekken* in het teamoverzicht; zolang iemand zijn account nog niet heeft geactiveerd wordt hij dan volledig verwijderd en werkt de link in de mail niet meer.
 2. **Beheer → + Wedstrijd**: tegenstander, datum, aanvang, thuis/uit, vereniging, adres en bij uitwedstrijden vertrektijd en verzamelplek.
 3. Leden geven per wedstrijd hun beschikbaarheid door. Op de wedstrijdpagina kiest de aanvoerder bij **Selectie aanpassen** maximaal vier beschikbare spelers.
 4. Geselecteerde spelers tikken op **Ik rijd** (uit) of **Ik regel de hapjes** (thuis).

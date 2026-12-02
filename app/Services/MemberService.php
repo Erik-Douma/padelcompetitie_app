@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\Role;
+use App\Models\Availability;
 use App\Models\Fixture;
+use App\Models\FixtureTask;
 use App\Models\NotificationMessage;
 use App\Models\Selection;
 use App\Models\User;
@@ -50,6 +52,33 @@ class MemberService
         }
         $token = $this->tokens->issue($user, AccountTokens::INVITE);
         $this->mailer->invite($user, $token, $captain);
+    }
+
+    /**
+     * Uitnodiging intrekken: alleen voor wie zijn account nog nooit heeft
+     * geactiveerd. Zo iemand heeft geen wedstrijdgegevens, dus het lid wordt
+     * echt verwijderd en de uitnodigingslink werkt niet meer. Wie al een
+     * account heeft, wordt gedeactiveerd (dan blijft de geschiedenis bewaard).
+     */
+    public function revokeInvite(User $captain, User $user): void
+    {
+        Guards::captain($captain);
+        if ($user->hasPassword() || $user->role === Role::Captain) {
+            throw new RuleViolation("{$user->name} heeft het account al geactiveerd. Gebruik 'Lid deactiveren'.");
+        }
+        $hasHistory = Availability::query()->where('user_id', $user->id)->exists()
+            || Selection::query()->where('user_id', $user->id)->exists()
+            || FixtureTask::query()->where('user_id', $user->id)->exists()
+            || WithdrawalRequest::query()->where('user_id', $user->id)->exists();
+        if ($hasHistory) {
+            throw new RuleViolation("{$user->name} staat al bij een wedstrijd. Gebruik 'Lid deactiveren'.");
+        }
+
+        DB::transaction(function () use ($captain, $user) {
+            // Tokens, meldingen en pushabonnementen verdwijnen via cascade mee.
+            $user->delete();
+            $this->audit->log($captain, 'member.invite_revoked', "Uitnodiging ingetrokken: {$user->name} <{$user->email}>");
+        });
     }
 
     public function update(User $captain, User $user, array $data): void
