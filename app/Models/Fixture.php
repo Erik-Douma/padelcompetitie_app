@@ -113,7 +113,7 @@ class Fixture extends Model
         return ($this->is_home ? 'Thuis tegen ' : 'Uit bij ').$this->opponent;
     }
 
-    /** Vertrektijd/verzamelen en verzamelplek; bij uit verplicht. */
+    /** Vertrektijd, verzamelplek en adres; alleen bij uit verplicht. */
     public function missingPracticalInfo(): array
     {
         $missing = [];
@@ -124,9 +124,9 @@ class Fixture extends Model
             if (! $this->gather_place) {
                 $missing[] = 'Verzamelplek';
             }
-        }
-        if (! $this->venue_address) {
-            $missing[] = 'Adres';
+            if (! $this->venue_address) {
+                $missing[] = 'Adres';
+            }
         }
 
         return $missing;

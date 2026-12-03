@@ -207,6 +207,20 @@ class FixtureLifecycleTest extends TestCase
         $this->actingAs($this->member())->get("/wedstrijden/{$f->id}")->assertSee('Nog niet bekend');
     }
 
+    public function test_missing_address_is_not_a_todo_for_home_matches(): void
+    {
+        $c = $this->competition();
+        $away = $this->fixture($c, ['is_home' => false, 'venue_address' => null]);
+        $home = $this->fixture($c, ['is_home' => true, 'venue_address' => null, 'gather_time' => null, 'gather_place' => null]);
+
+        $this->assertContains(['warn', 'Adres nog niet bekend'], FixtureOverview::for($away)->todos());
+        $this->assertNotContains(['warn', 'Adres nog niet bekend'], FixtureOverview::for($home)->todos());
+
+        $this->actingAs($this->member())->get("/wedstrijden/{$home->id}")
+            ->assertDontSee('Adres nog niet bekend')
+            ->assertDontSee('Nog niet bekend');
+    }
+
     public function test_start_page_shows_next_match_and_open_items(): void
     {
         $c = $this->competition();

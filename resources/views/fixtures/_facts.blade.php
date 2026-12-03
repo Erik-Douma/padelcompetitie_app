@@ -9,13 +9,14 @@
         @if ($f->venue_location)<br><span class="muted">{{ $f->venue_location }}</span>@endif
     </dd>
 
-    <dt>Adres</dt>
     @if ($f->venue_address)
+        <dt>Adres</dt>
         <dd>
             {{ $f->venue_address }}
             @if ($f->mapsUrl())<br><a href="{{ $f->mapsUrl() }}" target="_blank" rel="noopener noreferrer">Route openen</a>@endif
         </dd>
-    @else
+    @elseif (! $f->is_home)
+        <dt>Adres</dt>
         <dd class="missing">Nog niet bekend</dd>
     @endif
 
